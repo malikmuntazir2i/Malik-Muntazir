@@ -1,0 +1,689 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isCoupleMember(coupleId) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/couples/$(coupleId)) &&
+        (
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.partnerAId == request.auth.uid ||
+          get(/databases/$(database)/documents/couples/$(coupleId)).data.partnerBId == request.auth.uid
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'roleLabel', 'coupleId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'roleLabel', 'coupleId', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.roleLabel in ['boyfriend', 'girlfriend', 'partner'] &&
+        data.coupleId is string && data.coupleId.size() <= 128 &&
+        (data.coupleId == '' || isValidId(data.coupleId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'phoneNumber', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'phoneNumber', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.phoneNumber is string && data.phoneNumber.size() >= 5 && data.phoneNumber.size() <= 30 &&
+        data.phoneNumber.matches('^[+0-9()\\-\\s]{5,30}$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCoupleSpace(data) {
+      return data.keys().hasAll([
+          'id', 'nickname', 'anniversaryDate', 'partnerAId', 'partnerAName',
+          'partnerBId', 'partnerBName', 'inviteCode', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nickname', 'anniversaryDate', 'partnerAId', 'partnerAName',
+          'partnerBId', 'partnerBName', 'inviteCode', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 60 &&
+        data.anniversaryDate is string && data.anniversaryDate.size() <= 40 &&
+        isValidId(data.partnerAId) &&
+        data.partnerAName is string && data.partnerAName.size() >= 1 && data.partnerAName.size() <= 60 &&
+        data.partnerBId is string && data.partnerBId.size() <= 128 &&
+        (data.partnerBId == '' || isValidId(data.partnerBId)) &&
+        data.partnerBName is string && data.partnerBName.size() <= 60 &&
+        data.inviteCode is string && data.inviteCode.size() >= 8 && data.inviteCode.size() <= 64 &&
+        data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.status in ['waiting', 'connected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerInvite(data) {
+      return data.keys().hasAll([
+          'inviteCode', 'coupleId', 'creatorId', 'creatorName',
+          'coupleNickname', 'claimedBy', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inviteCode', 'coupleId', 'creatorId', 'creatorName',
+          'coupleNickname', 'claimedBy', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.inviteCode is string && data.inviteCode.size() >= 8 && data.inviteCode.size() <= 64 &&
+        data.inviteCode.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidId(data.coupleId) &&
+        isValidId(data.creatorId) &&
+        data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 60 &&
+        data.coupleNickname is string && data.coupleNickname.size() >= 1 && data.coupleNickname.size() <= 60 &&
+        data.claimedBy is string && data.claimedBy.size() <= 128 &&
+        (data.claimedBy == '' || isValidId(data.claimedBy)) &&
+        data.status in ['open', 'claimed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGifMessage(data) {
+      return data.keys().hasAll([
+          'coupleId', 'senderId', 'senderName', 'gifPreset',
+          'customGifData', 'caption', 'pinnedToHome', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'coupleId', 'senderId', 'senderName', 'gifPreset',
+          'customGifData', 'caption', 'pinnedToHome', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.coupleId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.gifPreset is string && data.gifPreset.size() >= 1 && data.gifPreset.size() <= 40 &&
+        data.customGifData is string && data.customGifData.size() <= 450000 &&
+        data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 240 &&
+        data.pinnedToHome is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSharedGoal(data) {
+      return data.keys().hasAll([
+          'coupleId', 'authorId', 'authorName', 'title',
+          'category', 'notes', 'targetDate', 'achieved', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'coupleId', 'authorId', 'authorName', 'title',
+          'category', 'notes', 'targetDate', 'achieved', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.coupleId) &&
+        isValidId(data.authorId) &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.category in ['Travel', 'Cozy', 'Milestones', 'Dreams'] &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.targetDate is string && data.targetDate.size() <= 30 &&
+        data.achieved is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRomanticDate(data) {
+      return data.keys().hasAll([
+          'coupleId', 'plannerId', 'plannerName', 'title',
+          'dateTime', 'location', 'vibe', 'notes', 'partnerExcited',
+          'completed', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'coupleId', 'plannerId', 'plannerName', 'title',
+          'dateTime', 'location', 'vibe', 'notes', 'partnerExcited',
+          'completed', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.coupleId) &&
+        isValidId(data.plannerId) &&
+        data.plannerName is string && data.plannerName.size() >= 1 && data.plannerName.size() <= 60 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.dateTime is string && data.dateTime.size() >= 1 && data.dateTime.size() <= 40 &&
+        data.location is string && data.location.size() <= 120 &&
+        data.vibe in ['Candlelit Dinner', 'Stargazing', 'Picnic', 'Coffee Walk', 'Movie Night', 'Surprise'] &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.partnerExcited is bool &&
+        data.completed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCuteAnniversary(data) {
+      return data.keys().hasAll(['coupleId', 'authorId', 'title', 'date', 'note', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['coupleId', 'authorId', 'title', 'date', 'note', 'createdAt', 'updatedAt']) &&
+        isValidId(data.coupleId) &&
+        isValidId(data.authorId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.date is string && data.date.size() >= 4 && data.date.size() <= 20 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSharedPhoto(data) {
+      return data.keys().hasAll([
+          'coupleId', 'uploaderId', 'uploaderName', 'imageData',
+          'caption', 'memoryDate', 'lovedByPartner', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'coupleId', 'uploaderId', 'uploaderName', 'imageData',
+          'caption', 'memoryDate', 'lovedByPartner', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.coupleId) &&
+        isValidId(data.uploaderId) &&
+        data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 60 &&
+        data.imageData is string && data.imageData.size() >= 10 && data.imageData.size() <= 450000 &&
+        data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 200 &&
+        data.memoryDate is string && data.memoryDate.size() <= 20 &&
+        data.lovedByPartner is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGameRoom(data) {
+      return data.keys().hasAll([
+          'id', 'coupleId', 'gameType', 'mode', 'status', 'board',
+          'coopScore', 'coopMovesLeft', 'partnerAScore', 'partnerBScore',
+          'thiefUid', 'chaserUid', 'thiefDistance', 'chaserDistance',
+          'thiefCoins', 'chaserCoins', 'winnerLabel', 'roundNumber',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'coupleId', 'gameType', 'mode', 'status', 'board',
+          'coopScore', 'coopMovesLeft', 'partnerAScore', 'partnerBScore',
+          'thiefUid', 'chaserUid', 'thiefDistance', 'chaserDistance',
+          'thiefCoins', 'chaserCoins', 'winnerLabel', 'roundNumber',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.coupleId) &&
+        data.gameType in ['sweet_crush', 'thief_chasers'] &&
+        data.mode in ['coop', 'versus', 'thief_vs_chaser'] &&
+        data.status in ['idle', 'playing', 'finished'] &&
+        data.board is list && data.board.size() <= 64 &&
+        (data.board.size() == 0 || data.board[0] is int) &&
+        data.coopScore is int && data.coopScore >= 0 &&
+        data.coopMovesLeft is int && data.coopMovesLeft >= 0 &&
+        data.partnerAScore is int && data.partnerAScore >= 0 &&
+        data.partnerBScore is int && data.partnerBScore >= 0 &&
+        data.thiefUid is string && data.thiefUid.size() <= 128 &&
+        (data.thiefUid == '' || isValidId(data.thiefUid)) &&
+        data.chaserUid is string && data.chaserUid.size() <= 128 &&
+        (data.chaserUid == '' || isValidId(data.chaserUid)) &&
+        data.thiefDistance is int && data.thiefDistance >= 0 &&
+        data.chaserDistance is int && data.chaserDistance >= 0 &&
+        data.thiefCoins is int && data.thiefCoins >= 0 &&
+        data.chaserCoins is int && data.chaserCoins >= 0 &&
+        data.winnerLabel is string && data.winnerLabel.size() <= 80 &&
+        data.roundNumber is int && data.roundNumber >= 1 &&
+        isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'coupleId', 'senderId', 'senderName', 'kind', 'text',
+          'gifPreset', 'customGifData', 'likedByPartner', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'coupleId', 'senderId', 'senderName', 'kind', 'text',
+          'gifPreset', 'customGifData', 'likedByPartner', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.coupleId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+        data.kind in ['text', 'gif', 'text_gif'] &&
+        data.text is string && data.text.size() <= 1000 &&
+        (data.kind != 'text' || data.text.size() >= 1) &&
+        data.gifPreset is string && data.gifPreset.size() <= 40 &&
+        data.customGifData is string && data.customGifData.size() <= 450000 &&
+        (data.kind == 'text' || data.gifPreset.size() >= 1 || data.customGifData.size() >= 10) &&
+        data.likedByPartner is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCoupleCustomGif(data) {
+      return data.keys().hasAll([
+          'coupleId', 'uploaderId', 'uploaderName', 'label', 'imageData', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'coupleId', 'uploaderId', 'uploaderName', 'label', 'imageData', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.coupleId) &&
+        isValidId(data.uploaderId) &&
+        data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 60 &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+        data.imageData is string && data.imageData.size() >= 10 && data.imageData.size() <= 450000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} and PII subcollection
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().coupleId == '' ||
+          (
+            existsAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)) &&
+            (
+              getAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)).data.partnerAId == request.auth.uid ||
+              getAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)).data.partnerBId == request.auth.uid
+            )
+          )
+        );
+
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleLabel', 'coupleId', 'updatedAt']) &&
+        (
+          incoming().coupleId == '' ||
+          incoming().coupleId == existing().coupleId ||
+          (
+            existsAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)) &&
+            (
+              getAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)).data.partnerAId == request.auth.uid ||
+              getAfter(/databases/$(database)/documents/couples/$(incoming().coupleId)).data.partnerBId == request.auth.uid
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'info' && isOwner(userId);
+        allow list: if false;
+
+        allow create: if isValidId(userId) && isValidId(docId) && docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId) && isValidId(docId) && docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phoneNumber', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /invites/{inviteCode} (Single-Use Partner Link Tokens)
+    // -------------------------------------------------------------------------
+    match /invites/{inviteCode} {
+      allow get: if isValidId(inviteCode) && isSignedIn();
+      allow list: if false;
+
+      allow create: if isValidId(inviteCode) &&
+        isVerifiedUser() &&
+        isValidPartnerInvite(incoming()) &&
+        incoming().inviteCode == inviteCode &&
+        incoming().creatorId == request.auth.uid &&
+        incoming().claimedBy == '' &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/couples/$(incoming().coupleId));
+
+      allow update: if isValidId(inviteCode) &&
+        isVerifiedUser() &&
+        isValidPartnerInvite(incoming()) &&
+        existing().status == 'open' &&
+        existing().claimedBy == '' &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().coupleId == existing().coupleId &&
+        incoming().creatorId == existing().creatorId &&
+        incoming().creatorName == existing().creatorName &&
+        incoming().coupleNickname == existing().coupleNickname &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().creatorId != request.auth.uid &&
+        incoming().status == 'claimed' &&
+        incoming().claimedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedBy', 'updatedAt']) &&
+        getAfter(/databases/$(database)/documents/couples/$(existing().coupleId)).data.partnerBId == request.auth.uid;
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /couples/{coupleId} and Shared Couple Subcollections
+    // -------------------------------------------------------------------------
+    match /couples/{coupleId} {
+      allow get: if isValidId(coupleId) && isVerifiedUser() && (
+        existing().partnerAId == request.auth.uid ||
+        existing().partnerBId == request.auth.uid
+      );
+      allow list: if false;
+
+      allow create: if isValidId(coupleId) &&
+        isVerifiedUser() &&
+        isValidCoupleSpace(incoming()) &&
+        incoming().id == coupleId &&
+        incoming().partnerAId == request.auth.uid &&
+        incoming().partnerBId == '' &&
+        incoming().partnerBName == '' &&
+        incoming().status == 'waiting' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/invites/$(incoming().inviteCode));
+
+      allow update: if isValidId(coupleId) &&
+        isVerifiedUser() &&
+        isValidCoupleSpace(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().partnerAId == existing().partnerAId &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().status == 'waiting' &&
+            existing().partnerBId == '' &&
+            existing().partnerAId != request.auth.uid &&
+            incoming().status == 'connected' &&
+            incoming().partnerBId == request.auth.uid &&
+            incoming().partnerBName.size() >= 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['partnerBId', 'partnerBName', 'status', 'updatedAt']) &&
+            getAfter(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.claimedBy == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/invites/$(existing().inviteCode)).data.status == 'claimed'
+          ) ||
+          (
+            (existing().partnerAId == request.auth.uid || existing().partnerBId == request.auth.uid) &&
+            incoming().partnerBId == existing().partnerBId &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'anniversaryDate', 'partnerAName', 'partnerBName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      match /gifMessages/{messageId} {
+        allow get: if isValidId(coupleId) && isValidId(messageId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(messageId) &&
+          isCoupleMember(coupleId) &&
+          isValidGifMessage(incoming()) &&
+          incoming().coupleId == coupleId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(coupleId) && isValidId(messageId) &&
+          isCoupleMember(coupleId) &&
+          isValidGifMessage(incoming()) &&
+          incoming().coupleId == existing().coupleId &&
+          incoming().senderId == existing().senderId &&
+          incoming().senderName == existing().senderName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinnedToHome', 'updatedAt']) ||
+            (
+              existing().senderId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'pinnedToHome', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(coupleId) && isValidId(messageId) && isCoupleMember(coupleId) &&
+          existing().senderId == request.auth.uid;
+      }
+
+      match /goals/{goalId} {
+        allow get: if isValidId(coupleId) && isValidId(goalId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(goalId) &&
+          isCoupleMember(coupleId) &&
+          isValidSharedGoal(incoming()) &&
+          incoming().coupleId == coupleId &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(coupleId) && isValidId(goalId) &&
+          isCoupleMember(coupleId) &&
+          isValidSharedGoal(incoming()) &&
+          incoming().coupleId == existing().coupleId &&
+          incoming().authorId == existing().authorId &&
+          incoming().authorName == existing().authorName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['achieved', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'notes', 'targetDate', 'achieved', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(coupleId) && isValidId(goalId) && isCoupleMember(coupleId);
+      }
+
+      match /dates/{dateId} {
+        allow get: if isValidId(coupleId) && isValidId(dateId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(dateId) &&
+          isCoupleMember(coupleId) &&
+          isValidRomanticDate(incoming()) &&
+          incoming().coupleId == coupleId &&
+          incoming().plannerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(coupleId) && isValidId(dateId) &&
+          isCoupleMember(coupleId) &&
+          isValidRomanticDate(incoming()) &&
+          incoming().coupleId == existing().coupleId &&
+          incoming().plannerId == existing().plannerId &&
+          incoming().plannerName == existing().plannerName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['partnerExcited', 'completed', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'dateTime', 'location', 'vibe', 'notes', 'partnerExcited', 'completed', 'updatedAt'])
+          );
+
+        allow delete: if isValidId(coupleId) && isValidId(dateId) && isCoupleMember(coupleId);
+      }
+
+      match /anniversaries/{anniversaryId} {
+        allow get: if isValidId(coupleId) && isValidId(anniversaryId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(anniversaryId) &&
+          isCoupleMember(coupleId) &&
+          isValidCuteAnniversary(incoming()) &&
+          incoming().coupleId == coupleId &&
+          incoming().authorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(coupleId) && isValidId(anniversaryId) &&
+          isCoupleMember(coupleId) &&
+          isValidCuteAnniversary(incoming()) &&
+          incoming().coupleId == existing().coupleId &&
+          incoming().authorId == existing().authorId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'note', 'updatedAt']);
+
+        allow delete: if isValidId(coupleId) && isValidId(anniversaryId) && isCoupleMember(coupleId);
+      }
+
+      match /photos/{photoId} {
+        allow get: if isValidId(coupleId) && isValidId(photoId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(photoId) &&
+          isCoupleMember(coupleId) &&
+          isValidSharedPhoto(incoming()) &&
+          incoming().coupleId == coupleId &&
+          incoming().uploaderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(coupleId) && isValidId(photoId) &&
+          isCoupleMember(coupleId) &&
+          isValidSharedPhoto(incoming()) &&
+          incoming().coupleId == existing().coupleId &&
+          incoming().uploaderId == existing().uploaderId &&
+          incoming().uploaderName == existing().uploaderName &&
+          incoming().imageData == existing().imageData &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lovedByPartner', 'updatedAt']) ||
+            (
+              existing().uploaderId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'memoryDate', 'lovedByPartner', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(coupleId) && isValidId(photoId) && isCoupleMember(coupleId) &&
+          existing().uploaderId == request.auth.uid;
+      }
+
+      match /gameRooms/{roomId} {
+        allow get: if isValidId(coupleId) && isValidId(roomId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(roomId) &&
+          isCoupleMember(coupleId) &&
+          isValidGameRoom(incoming()) &&
+          incoming().id == roomId &&
+          incoming().coupleId == coupleId &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(coupleId) && isValidId(roomId) &&
+          isCoupleMember(coupleId) &&
+          isValidGameRoom(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().coupleId == existing().coupleId &&
+          incoming().gameType == existing().gameType &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (
+            // Action 1: Sweet Crush move or mode reset
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'mode', 'status', 'board', 'coopScore', 'coopMovesLeft',
+              'partnerAScore', 'partnerBScore', 'winnerLabel', 'roundNumber',
+              'updatedBy', 'updatedAt'
+            ]) ||
+            // Action 2: Thief Chasers live progress, role swap, or round reset
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'mode', 'status', 'thiefUid', 'chaserUid', 'thiefDistance',
+              'chaserDistance', 'thiefCoins', 'chaserCoins', 'winnerLabel',
+              'roundNumber', 'updatedBy', 'updatedAt'
+            ])
+          );
+
+        allow delete: if false;
+      }
+
+      match /chatMessages/{messageId} {
+        allow get: if isValidId(coupleId) && isValidId(messageId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(messageId) &&
+          isCoupleMember(coupleId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().coupleId == coupleId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(coupleId) && isValidId(messageId) &&
+          isCoupleMember(coupleId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().coupleId == existing().coupleId &&
+          incoming().senderId == existing().senderId &&
+          incoming().senderName == existing().senderName &&
+          incoming().kind == existing().kind &&
+          incoming().gifPreset == existing().gifPreset &&
+          incoming().customGifData == existing().customGifData &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['likedByPartner', 'updatedAt']);
+
+        allow delete: if isValidId(coupleId) && isValidId(messageId) &&
+          isCoupleMember(coupleId) &&
+          existing().senderId == request.auth.uid;
+      }
+
+      match /customGifs/{gifId} {
+        allow get: if isValidId(coupleId) && isValidId(gifId) && isCoupleMember(coupleId);
+        allow list: if isCoupleMember(coupleId) && existing().coupleId == coupleId;
+
+        allow create: if isValidId(coupleId) && isValidId(gifId) &&
+          isCoupleMember(coupleId) &&
+          isValidCoupleCustomGif(incoming()) &&
+          incoming().coupleId == coupleId &&
+          incoming().uploaderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isValidId(coupleId) && isValidId(gifId) &&
+          isCoupleMember(coupleId) &&
+          existing().uploaderId == request.auth.uid;
+      }
+    }
+  }
+}

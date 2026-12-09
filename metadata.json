@@ -1,0 +1,6 @@
+{
+  "name": "atii is princess",
+  "description": "A shared space for couples to track relationship time down to the millisecond, plan romantic dates, track shared goals, celebrate cute anniversaries, exchange home-screen GIF messages, and share photos via an invite link.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

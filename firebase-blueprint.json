@@ -1,0 +1,897 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII couple member profile linking a user to their couple space.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Partner's chosen display name or nickname."
+        },
+        "roleLabel": {
+          "type": "string",
+          "enum": ["boyfriend", "girlfriend", "partner"],
+          "description": "Relationship role chosen during onboarding."
+        },
+        "coupleId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "ID of the connected couple document, empty if not yet linked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "roleLabel", "coupleId", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing the user's email ID and phone number.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Partner's email address."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30,
+          "pattern": "^[+0-9()\\-\\s]{5,30}$",
+          "description": "Partner's phone number."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["uid", "email", "phoneNumber", "createdAt", "updatedAt"]
+    },
+    "CoupleSpace": {
+      "title": "CoupleSpace",
+      "description": "Shared space for a connected couple holding relationship nickname, start anniversary date, and partner linkage.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique couple space ID."
+        },
+        "nickname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Custom nickname for the relationship."
+        },
+        "anniversaryDate": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "ISO timestamp of when the couple got together for live timer tracking."
+        },
+        "partnerAId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the partner who created the couple space."
+        },
+        "partnerAName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of Partner A."
+        },
+        "partnerBId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the partner who joined via invite link, empty while waiting."
+        },
+        "partnerBName": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Display name of Partner B."
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Secret invite code used in the partner share link."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "connected"],
+          "description": "Connection state of the couple space."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "nickname",
+        "anniversaryDate",
+        "partnerAId",
+        "partnerAName",
+        "partnerBId",
+        "partnerBName",
+        "inviteCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PartnerInvite": {
+      "title": "PartnerInvite",
+      "description": "Single-use invite token mapping a shared link code to a CoupleSpace.",
+      "type": "object",
+      "properties": {
+        "inviteCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique invite code matching document ID."
+        },
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target CoupleSpace ID."
+        },
+        "creatorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of Partner A who created the invite."
+        },
+        "creatorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of Partner A."
+        },
+        "coupleNickname": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Relationship nickname preview."
+        },
+        "claimedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of Partner B once claimed, empty while open."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "claimed"],
+          "description": "Single-use claim status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "inviteCode",
+        "coupleId",
+        "creatorId",
+        "creatorName",
+        "coupleNickname",
+        "claimedBy",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GifMessage": {
+      "title": "GifMessage",
+      "description": "Home-screen visible animated GIF love message sent between partners.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the sender."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the sender."
+        },
+        "gifPreset": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Built-in animated GIF mood preset key or custom."
+        },
+        "customGifData": {
+          "type": "string",
+          "maxLength": 450000,
+          "description": "Optional compressed custom GIF/image data URL."
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Short love note accompanying the GIF."
+        },
+        "pinnedToHome": {
+          "type": "boolean",
+          "description": "Whether this GIF note is pinned to the couple home screen widget."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "coupleId",
+        "senderId",
+        "senderName",
+        "gifPreset",
+        "customGifData",
+        "caption",
+        "pinnedToHome",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedGoal": {
+      "title": "SharedGoal",
+      "description": "Shared relationship goal or bucket-list dream tracked together.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the partner who added the goal."
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the author."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Goal title."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Travel", "Cozy", "Milestones", "Dreams"],
+          "description": "Goal category."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Details or steps for the shared goal."
+        },
+        "targetDate": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Optional target date string."
+        },
+        "achieved": {
+          "type": "boolean",
+          "description": "Whether the couple has completed this goal."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "coupleId",
+        "authorId",
+        "authorName",
+        "title",
+        "category",
+        "notes",
+        "targetDate",
+        "achieved",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RomanticDate": {
+      "title": "RomanticDate",
+      "description": "Planned romantic date night or outing between partners.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "plannerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the partner who planned the date."
+        },
+        "plannerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the planner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Date title."
+        },
+        "dateTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Scheduled date and time ISO/local string."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Venue or spot for the date."
+        },
+        "vibe": {
+          "type": "string",
+          "enum": ["Candlelit Dinner", "Stargazing", "Picnic", "Coffee Walk", "Movie Night", "Surprise"],
+          "description": "Romantic mood/vibe."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Itinerary, dress code, or sweet notes."
+        },
+        "partnerExcited": {
+          "type": "boolean",
+          "description": "Partner heart reaction confirming excitement."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the date has happened."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "coupleId",
+        "plannerId",
+        "plannerName",
+        "title",
+        "dateTime",
+        "location",
+        "vibe",
+        "notes",
+        "partnerExcited",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CuteAnniversary": {
+      "title": "CuteAnniversary",
+      "description": "Custom cute milestone or anniversary date to remember.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the creator."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Cute milestone title."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "description": "YYYY-MM-DD date of the milestone."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Sweet memory behind this date."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["coupleId", "authorId", "title", "date", "note", "createdAt", "updatedAt"]
+    },
+    "SharedPhoto": {
+      "title": "SharedPhoto",
+      "description": "Photo memory uploaded by a partner to share in their couple album.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "uploaderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the partner who uploaded the photo."
+        },
+        "uploaderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the uploader."
+        },
+        "imageData": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 450000,
+          "description": "Compressed image data URL or verified asset path."
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Memory caption."
+        },
+        "memoryDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Date the photo was taken."
+        },
+        "lovedByPartner": {
+          "type": "boolean",
+          "description": "Heart reaction toggle."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "coupleId",
+        "uploaderId",
+        "uploaderName",
+        "imageData",
+        "caption",
+        "memoryDate",
+        "lovedByPartner",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Real-time multiplayer couple game session for Sweet Crush and Thief Chasers.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Game room ID."
+        },
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "gameType": {
+          "type": "string",
+          "enum": ["sweet_crush", "thief_chasers"],
+          "description": "Game identifier."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["coop", "versus", "thief_vs_chaser"],
+          "description": "Team up or opposition mode."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["idle", "playing", "finished"],
+          "description": "Current match state."
+        },
+        "board": {
+          "type": "array",
+          "description": "Flat 64-tile array of candy indices (0..5) for Sweet Crush."
+        },
+        "coopScore": {
+          "type": "number",
+          "description": "Shared team score."
+        },
+        "coopMovesLeft": {
+          "type": "number",
+          "description": "Remaining moves in co-op Sweet Crush."
+        },
+        "partnerAScore": {
+          "type": "number",
+          "description": "Partner A score in versus mode."
+        },
+        "partnerBScore": {
+          "type": "number",
+          "description": "Partner B score in versus mode."
+        },
+        "thiefUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the partner playing as the Thief."
+        },
+        "chaserUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the partner playing as the Chaser."
+        },
+        "thiefDistance": {
+          "type": "number",
+          "description": "Thief live progress distance."
+        },
+        "chaserDistance": {
+          "type": "number",
+          "description": "Chaser live progress distance."
+        },
+        "thiefCoins": {
+          "type": "number",
+          "description": "Coins collected by Thief."
+        },
+        "chaserCoins": {
+          "type": "number",
+          "description": "Boosts/coins collected by Chaser."
+        },
+        "winnerLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Outcome summary label."
+        },
+        "roundNumber": {
+          "type": "number",
+          "description": "Current match round count."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the partner who sent the latest state update."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "id",
+        "coupleId",
+        "gameType",
+        "mode",
+        "status",
+        "board",
+        "coopScore",
+        "coopMovesLeft",
+        "partnerAScore",
+        "partnerBScore",
+        "thiefUid",
+        "chaserUid",
+        "thiefDistance",
+        "chaserDistance",
+        "thiefCoins",
+        "chaserCoins",
+        "winnerLabel",
+        "roundNumber",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time couple chat message supporting text, built-in animated GIFs, and custom uploaded GIFs.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the sender."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the sender."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["text", "gif", "text_gif"],
+          "description": "Whether this message contains text, a GIF, or both."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Chat message text."
+        },
+        "gifPreset": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Optional GIF mood preset ID or custom."
+        },
+        "customGifData": {
+          "type": "string",
+          "maxLength": 450000,
+          "description": "Optional custom GIF/image data URL."
+        },
+        "likedByPartner": {
+          "type": "boolean",
+          "description": "Heart reaction state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "coupleId",
+        "senderId",
+        "senderName",
+        "kind",
+        "text",
+        "gifPreset",
+        "customGifData",
+        "likedByPartner",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CoupleCustomGif": {
+      "title": "CoupleCustomGif",
+      "description": "Custom animated GIF or sticker saved to the couple's shared GIF tray for Chat and Home Screen.",
+      "type": "object",
+      "properties": {
+        "coupleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent CoupleSpace ID."
+        },
+        "uploaderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the partner who added the GIF."
+        },
+        "uploaderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the uploader."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Short label for this GIF."
+        },
+        "imageData": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 450000,
+          "description": "Animated GIF or compressed image data URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "coupleId",
+        "uploaderId",
+        "uploaderName",
+        "label",
+        "imageData",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User non-PII profile document."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Strict PII isolation for email ID and phone number."
+    },
+    "/couples/{coupleId}": {
+      "schema": { "$ref": "#/entities/CoupleSpace" },
+      "description": "Shared couple space metadata."
+    },
+    "/invites/{inviteCode}": {
+      "schema": { "$ref": "#/entities/PartnerInvite" },
+      "description": "Single-use invite tokens for automatic partner linking."
+    },
+    "/couples/{coupleId}/gifMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/GifMessage" },
+      "description": "Home-screen GIF messages between partners."
+    },
+    "/couples/{coupleId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SharedGoal" },
+      "description": "Couple shared goals."
+    },
+    "/couples/{coupleId}/dates/{dateId}": {
+      "schema": { "$ref": "#/entities/RomanticDate" },
+      "description": "Planned romantic dates."
+    },
+    "/couples/{coupleId}/anniversaries/{anniversaryId}": {
+      "schema": { "$ref": "#/entities/CuteAnniversary" },
+      "description": "Cute anniversaries to remember."
+    },
+    "/couples/{coupleId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/SharedPhoto" },
+      "description": "Shared photos uploaded by partners."
+    },
+    "/couples/{coupleId}/gameRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Real-time multiplayer couple game rooms."
+    },
+    "/couples/{coupleId}/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time couple chat messages and GIFs."
+    },
+    "/couples/{coupleId}/customGifs/{gifId}": {
+      "schema": { "$ref": "#/entities/CoupleCustomGif" },
+      "description": "Shared couple custom GIF tray."
+    }
+  }
+}
